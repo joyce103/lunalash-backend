@@ -14,8 +14,11 @@ RUN ./mvnw clean package -DskipTests
 # 第二階段：執行環境 (使用輕量級的 JRE，OpenJDK 17.0.21.1，包含 2026/10 Oracle CPU 與 2026/11 安全修補)
 FROM eclipse-temurin:17.0.21.1_2-jre-jammy
 WORKDIR /app
-# 把第一階段打包好的 jar 檔拿過來
+# 建立沒有登入權限的系統帳號，應用程式不用 root 執行，降低被入侵時的影響範圍
+RUN groupadd --system app && useradd --system --gid app --no-create-home --shell /usr/sbin/nologin app
+# 把第一階段打包好的 jar 檔拿過來（檔案屬於 root，app 帳號只能讀取、不能修改）
 COPY --from=build /app/target/*.jar app.jar
+USER app
 EXPOSE 8080
 # 啟動指令
 ENTRYPOINT ["java", "-jar", "app.jar"]
