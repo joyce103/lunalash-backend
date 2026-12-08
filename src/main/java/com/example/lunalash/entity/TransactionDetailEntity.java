@@ -2,6 +2,7 @@ package com.example.lunalash.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Entity
 @Table(name = "transaction_detail")
@@ -125,18 +126,42 @@ public class TransactionDetailEntity {
             return;
         }
 
+        if (this.itemPrice.signum() < 0) {
+            throw new IllegalArgumentException("項目「" + this.itemName + "」的價格不可為負數。");
+        }
+        // 原價只接受整數（500 或 500.00 可以，500.5 不行）
+        if (this.itemPrice.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("項目「" + this.itemName + "」的價格必須是整數。");
+        }
+
         BigDecimal finalPrice = this.itemPrice;
 
         // 判斷折扣邏輯 R:打折 A:折錢
-        if ("R".equalsIgnoreCase(this.discountType) && this.discountRate != null) {
+        // 不能只靠前端的 min/max 檢查，直接呼叫 API 也可能傳入不合理的折扣值
+        if ("R".equalsIgnoreCase(this.discountType)) {
+            // 折扣率必須大於 0 且不超過 1（例如 0.9 代表九折）
+            if (this.discountRate == null
+                    || this.discountRate.signum() <= 0
+                    || this.discountRate.compareTo(BigDecimal.ONE) > 0) {
+                throw new IllegalArgumentException("項目「" + this.itemName + "」的折扣率必須大於 0 且不超過 1。");
+            }
             finalPrice = this.itemPrice.multiply(this.discountRate);
-        } else if ("A".equalsIgnoreCase(this.discountType) && this.discountPrice != null) {
+        } else if ("A".equalsIgnoreCase(this.discountType)) {
+            // 折抵金額必須是正整數，且不可超過原價，避免折後價變成負的
+            if (this.discountPrice == null
+                    || this.discountPrice.signum() <= 0
+                    || this.discountPrice.stripTrailingZeros().scale() > 0
+                    || this.discountPrice.compareTo(this.itemPrice) > 0) {
+                throw new IllegalArgumentException("項目「" + this.itemName + "」的折抵金額必須是正整數，且不可超過原價。");
+            }
             finalPrice = this.itemPrice.subtract(this.discountPrice);
         } else {
             // 前端傳非定義值或沒傳時，統一標記為 N
             this.discountType = "N";
         }
-        this.actualPrice = finalPrice;
+        // 明細的折後價保留兩位小數（對應資料庫 DECIMAL(12,2)），
+        // 整數的四捨五入統一在整筆交易的總額做，見 TransactionRecordEntity.syncAmounts()
+        this.actualPrice = finalPrice.setScale(2, RoundingMode.HALF_UP);
     }
     
     public BigDecimal getDiscountTotal() {

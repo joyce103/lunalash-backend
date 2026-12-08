@@ -2,6 +2,7 @@ package com.example.lunalash.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -153,8 +154,10 @@ public class TransactionRecordEntity {
                 .map(TransactionDetailEntity::getBeforeDiscountTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        // 先把各明細的折後小計加總，最後再對整筆總額四捨五入到整數
         this.amountAfterDiscount = this.transactionDetails.stream()
                 .map(TransactionDetailEntity::getDiscountTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(0, RoundingMode.HALF_UP);
     }
 }
