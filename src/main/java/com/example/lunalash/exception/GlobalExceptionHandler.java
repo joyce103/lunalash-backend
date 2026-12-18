@@ -10,9 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
 import jakarta.validation.ConstraintViolationException;
@@ -72,6 +76,34 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("請求內容格式錯誤：{}", ex.getMessage());
         return build(HttpStatus.BAD_REQUEST, 400, "請求內容格式錯誤，請確認送出的資料格式");
+    }
+
+    // 400：缺少必要的查詢參數（例如 /api/calendar 沒帶 year）
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMissingParameter(MissingServletRequestParameterException ex) {
+        log.warn("缺少必要參數：{}", ex.getParameterName());
+        return build(HttpStatus.BAD_REQUEST, 400, "缺少必要參數：" + ex.getParameterName());
+    }
+
+    // 400：參數型別不符（例如 year=abc、date 不是 yyyy-MM-dd）
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        log.warn("參數格式錯誤：{}", ex.getName());
+        return build(HttpStatus.BAD_REQUEST, 400, "參數格式錯誤：" + ex.getName());
+    }
+
+    // 400：multipart 上傳缺少檔案欄位
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMissingPart(MissingServletRequestPartException ex) {
+        log.warn("缺少上傳欄位：{}", ex.getRequestPartName());
+        return build(HttpStatus.BAD_REQUEST, 400, "缺少上傳欄位：" + ex.getRequestPartName());
+    }
+
+    // 405：HTTP 方法不支援（例如對只接受 GET 的 API 送 POST）
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        log.warn("不支援的 HTTP 方法：{}", ex.getMethod());
+        return build(HttpStatus.METHOD_NOT_ALLOWED, 405, "不支援的請求方法：" + ex.getMethod());
     }
 
     // 400：業務邏輯上的非法參數（例如缺少必要欄位、格式不符）
